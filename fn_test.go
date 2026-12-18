@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/crossplane/crossplane-runtime/v2/pkg/fieldpath"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/logging"
@@ -598,6 +599,253 @@ func TestRunFunction(t *testing.T) {
 									MatchName: "my-env-config",
 								},
 							},
+						},
+					},
+				},
+			},
+		},
+		"CustomTTLOnRequirements": {
+			reason: "The Function should return spec.ttl as the response TTL when it only requests extra resources.",
+			args: args{
+				req: &fnv1.RunFunctionRequest{
+					Meta: &fnv1.RequestMeta{Tag: "hello"},
+					Observed: &fnv1.State{
+						Composite: &fnv1.Resource{
+							Resource: resource.MustStructJSON(`{
+								"apiVersion": "test.crossplane.io/v1alpha1",
+								"kind": "XR",
+								"metadata": {
+									"name": "my-xr"
+								}
+							}`),
+						},
+					},
+					Input: resource.MustStructJSON(`{
+						"apiVersion": "extra-resources.fn.crossplane.io/v1beta1",
+						"kind": "Input",
+						"spec": {
+							"ttl": "15m",
+							"extraResources": [
+								{
+									"type": "Reference",
+									"into": "cm",
+									"kind": "ConfigMap",
+									"apiVersion": "v1",
+									"ref": {
+										"name": "my-config"
+									}
+								}
+							]
+						}
+					}`),
+				},
+			},
+			want: want{
+				rsp: &fnv1.RunFunctionResponse{
+					Meta: &fnv1.ResponseMeta{Tag: "hello", Ttl: durationpb.New(15 * time.Minute)},
+					Requirements: &fnv1.Requirements{
+						ExtraResources: map[string]*fnv1.ResourceSelector{
+							"cm": {
+								ApiVersion: "v1",
+								Kind:       "ConfigMap",
+								Match: &fnv1.ResourceSelector_MatchName{
+									MatchName: "my-config",
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+		"CustomTTLOnResolvedResources": {
+			reason: "The Function should return spec.ttl as the response TTL once the extra resources are resolved.",
+			args: args{
+				req: &fnv1.RunFunctionRequest{
+					Meta: &fnv1.RequestMeta{Tag: "hello"},
+					Observed: &fnv1.State{
+						Composite: &fnv1.Resource{
+							Resource: resource.MustStructJSON(`{
+								"apiVersion": "test.crossplane.io/v1alpha1",
+								"kind": "XR",
+								"metadata": {
+									"name": "my-xr"
+								}
+							}`),
+						},
+					},
+					ExtraResources: map[string]*fnv1.Resources{
+						"cm": {
+							Items: []*fnv1.Resource{
+								{
+									Resource: resource.MustStructJSON(`{
+										"apiVersion": "v1",
+										"kind": "ConfigMap",
+										"metadata": {
+											"name": "my-config"
+										},
+										"data": {
+											"key": "value"
+										}
+									}`),
+								},
+							},
+						},
+					},
+					Input: resource.MustStructJSON(`{
+						"apiVersion": "extra-resources.fn.crossplane.io/v1beta1",
+						"kind": "Input",
+						"spec": {
+							"ttl": "15m",
+							"extraResources": [
+								{
+									"type": "Reference",
+									"into": "cm",
+									"kind": "ConfigMap",
+									"apiVersion": "v1",
+									"ref": {
+										"name": "my-config"
+									}
+								}
+							]
+						}
+					}`),
+				},
+			},
+			want: want{
+				rsp: &fnv1.RunFunctionResponse{
+					Meta: &fnv1.ResponseMeta{Tag: "hello", Ttl: durationpb.New(15 * time.Minute)},
+					Requirements: &fnv1.Requirements{
+						ExtraResources: map[string]*fnv1.ResourceSelector{
+							"cm": {
+								ApiVersion: "v1",
+								Kind:       "ConfigMap",
+								Match: &fnv1.ResourceSelector_MatchName{
+									MatchName: "my-config",
+								},
+							},
+						},
+					},
+					Context: &structpb.Struct{
+						Fields: map[string]*structpb.Value{
+							v1beta1.FunctionContextKeyExtraResources: structpb.NewStructValue(&structpb.Struct{
+								Fields: map[string]*structpb.Value{
+									"cm": structpb.NewListValue(&structpb.ListValue{
+										Values: []*structpb.Value{
+											structpb.NewStructValue(resource.MustStructJSON(`{
+												"apiVersion": "v1",
+												"kind": "ConfigMap",
+												"metadata": {
+													"name": "my-config"
+												},
+												"data": {
+													"key": "value"
+												}
+											}`)),
+										},
+									}),
+								},
+							}),
+						},
+					},
+				},
+			},
+		},
+		"ZeroTTL": {
+			reason: "The Function should return a zero TTL when spec.ttl is 0s, which Crossplane ignores when it picks the pipeline TTL.",
+			args: args{
+				req: &fnv1.RunFunctionRequest{
+					Meta: &fnv1.RequestMeta{Tag: "hello"},
+					Observed: &fnv1.State{
+						Composite: &fnv1.Resource{
+							Resource: resource.MustStructJSON(`{
+								"apiVersion": "test.crossplane.io/v1alpha1",
+								"kind": "XR",
+								"metadata": {
+									"name": "my-xr"
+								}
+							}`),
+						},
+					},
+					Input: resource.MustStructJSON(`{
+						"apiVersion": "extra-resources.fn.crossplane.io/v1beta1",
+						"kind": "Input",
+						"spec": {
+							"ttl": "0s",
+							"extraResources": [
+								{
+									"type": "Reference",
+									"into": "cm",
+									"kind": "ConfigMap",
+									"apiVersion": "v1",
+									"ref": {
+										"name": "my-config"
+									}
+								}
+							]
+						}
+					}`),
+				},
+			},
+			want: want{
+				rsp: &fnv1.RunFunctionResponse{
+					Meta: &fnv1.ResponseMeta{Tag: "hello", Ttl: durationpb.New(0)},
+					Requirements: &fnv1.Requirements{
+						ExtraResources: map[string]*fnv1.ResourceSelector{
+							"cm": {
+								ApiVersion: "v1",
+								Kind:       "ConfigMap",
+								Match: &fnv1.ResourceSelector_MatchName{
+									MatchName: "my-config",
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+		"InvalidTTL": {
+			reason: "The Function should return fatal and request nothing if spec.ttl is not a duration.",
+			args: args{
+				req: &fnv1.RunFunctionRequest{
+					Meta: &fnv1.RequestMeta{Tag: "hello"},
+					Observed: &fnv1.State{
+						Composite: &fnv1.Resource{
+							Resource: resource.MustStructJSON(`{
+								"apiVersion": "test.crossplane.io/v1alpha1",
+								"kind": "XR",
+								"metadata": {
+									"name": "my-xr"
+								}
+							}`),
+						},
+					},
+					Input: resource.MustStructJSON(`{
+						"apiVersion": "extra-resources.fn.crossplane.io/v1beta1",
+						"kind": "Input",
+						"spec": {
+							"ttl": "soon",
+							"extraResources": [
+								{
+									"type": "Reference",
+									"into": "cm",
+									"kind": "ConfigMap",
+									"apiVersion": "v1",
+									"ref": {
+										"name": "my-config"
+									}
+								}
+							]
+						}
+					}`),
+				},
+			},
+			want: want{
+				rsp: &fnv1.RunFunctionResponse{
+					Meta: &fnv1.ResponseMeta{Tag: "hello", Ttl: durationpb.New(response.DefaultTTL)},
+					Results: []*fnv1.Result{
+						{
+							Severity: fnv1.Severity_SEVERITY_FATAL,
+							Target:   fnv1.Target_TARGET_COMPOSITE.Enum(),
 						},
 					},
 				},

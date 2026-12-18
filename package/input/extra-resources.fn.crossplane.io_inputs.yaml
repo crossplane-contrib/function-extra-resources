@@ -187,6 +187,12 @@ spec:
                     - Optional
                     type: string
                 type: object
+              ttl:
+                description: |-
+                  TTL overrides the function response TTL (response.meta.ttl). When unset,
+                  the function SDK default (response.DefaultTTL) is used. The duration
+                  string follows Kubernetes conventions, e.g. "90s", "5m", "1h".
+                type: string
             required:
             - extraResources
             type: object

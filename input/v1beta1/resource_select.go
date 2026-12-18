@@ -18,6 +18,7 @@ limitations under the License.
 
 import (
 	xpv1 "github.com/crossplane/crossplane-runtime/v2/apis/common/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 const (
@@ -39,6 +40,12 @@ type InputSpec struct {
 	// ResourceSourceReferences in ExtraResources list.
 	// +optional
 	Policy *Policy `json:"policy,omitempty"`
+
+	// TTL overrides the function response TTL (response.meta.ttl). When unset,
+	// the function SDK default (response.DefaultTTL) is used. The duration
+	// string follows Kubernetes conventions, e.g. "90s", "5m", "1h".
+	// +optional
+	TTL *metav1.Duration `json:"ttl,omitempty"`
 }
 
 // A Context specifies how the function uses the response context.

@@ -29,6 +29,7 @@ spec:
       apiVersion: extra-resources.fn.crossplane.io/v1beta1
       kind: Input
       spec:
+        ttl: 15m
         extraResources:
           - kind: XCluster
             into: XCluster
